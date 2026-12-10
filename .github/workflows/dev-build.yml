@@ -149,6 +149,60 @@ jobs:
           path: linux-artifacts
           retention-days: 30
 
+  build-macos:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'pnpm'
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install frontend dependencies
+        run: pnpm install
+
+      - name: Build Tauri App
+        run: |
+          pnpm tauri build --target universal-apple-darwin --bundles app dmg \
+            --config '{"app":{"macOSPrivateApi":true},"bundle":{"icon":["icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.png"]}}'
+
+      - name: Stage macOS Artifact
+        run: |
+          mkdir -p macos-artifacts
+          DMG_FILE=$(ls src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg 2>/dev/null | head -n 1)
+          if [ -n "$DMG_FILE" ]; then
+            mv "$DMG_FILE" "macos-artifacts/MoonTranslator-dev.${{ github.run_number }}-macos-universal.dmg"
+          else
+            echo "Error: No dmg file found"
+            exit 1
+          fi
+
+      - name: Upload macOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MoonTranslator-macOS-Dev-${{ github.run_number }}
+          path: macos-artifacts
+          retention-days: 30
+
   build-flatpak:
     runs-on: ubuntu-latest
     permissions:
